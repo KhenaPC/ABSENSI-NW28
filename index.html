@@ -549,7 +549,7 @@ function hasilBlok(x,dobel){
 
 /* ---------- ABSENSI ---------- */
 const milikNama=k=>k.startsWith('grp:')?((GR(+k.slice(4))||{}).nama||'?'):TIPE[k];
-const atrUntuk=(w,tgl,cur)=>(S.atr||[]).filter(a=>(a.milik===kunciPada(w,tgl)&&a.berlaku<=tgl)||a.id===cur);
+const atrUntuk=(w,tgl,cur)=>(S.atr||[]).filter(a=>(a.milik===kunciPada(w,tgl)&&a.berlaku<=tgl&&((w.upahA||{})[a.id]||{}).upah>0)||a.id===cur);
 function kartu(w,h){
   const r=ctxDasar(w,UI.tgl).r;
   const ev=r.mode==='argo';
@@ -970,9 +970,11 @@ function riwayatTxt(w){
 }
 // upah per aturan khusus: aturan milik grup pekerja ini + aturan yang sudah dipakai di blok pekerja ini
 function upahAtrSel(w){
-  const k=w.grup&&GR(w.grup)?'grp:'+w.grup:w.tipe,L=(S.atr||[]).filter(a=>a.milik===k||S.segs.some(s=>s.wid===w.id&&s.at===a.id));
-  if(!L.length)return '<span class="muted">–</span>';
-  return L.map(a=>{const u=(w.upahA||{})[a.id]||{};return `<div class="ua"><span class="small"><b>${esc(a.nama)}</b></span><span class="row"><input type="number" id="w${w.id}ua${a.id}u" min="0" step="5000" inputmode="numeric" data-k="ua" data-id="${w.id}" data-r="${a.id}" data-f="upah" value="${u.upah||''}" placeholder="Upah/hari" aria-label="Upah ${esc(a.nama)}" style="width:110px"><input type="number" id="w${w.id}ua${a.id}l" min="0" step="500" inputmode="numeric" data-k="ua" data-id="${w.id}" data-r="${a.id}" data-f="lembur" value="${u.lembur||''}" placeholder="Lembur/jam" aria-label="Lembur ${esc(a.nama)}" style="width:100px"></span></div>`}).join('');
+  const k=w.grup&&GR(w.grup)?'grp:'+w.grup:w.tipe,dipakai=a=>S.segs.some(s=>s.wid===w.id&&s.at===a.id);
+  const L=(S.atr||[]).filter(a=>(w.upahA&&w.upahA[a.id])||dipakai(a)),lain=(S.atr||[]).filter(a=>a.milik===k&&!L.includes(a));
+  const tambah=lain.length?`<select id="w${w.id}uaadd" data-k="ua-add" data-id="${w.id}" aria-label="Pakai aturan khusus untuk ${esc(w.nama)}" style="max-width:190px"><option value="">+ Pakai aturan khusus…</option>${lain.map(a=>`<option value="${a.id}">${esc(a.nama)}</option>`).join('')}</select>`:'';
+  if(!L.length)return tambah||'<span class="muted">–</span>';
+  return L.map(a=>{const u=(w.upahA||{})[a.id]||{};return `<div class="ua"><span class="small row">Aturan <b>${esc(a.nama)}</b>${dipakai(a)?'':`<button class="x" data-act="ua-del" data-id="${w.id}" data-r="${a.id}" aria-label="Lepas aturan ${esc(a.nama)} dari ${esc(w.nama)}" title="Lepas aturan ini dari ${esc(w.nama)}">×</button>`}</span><span class="row"><input type="number" id="w${w.id}ua${a.id}u" min="0" step="5000" inputmode="numeric" data-k="ua" data-id="${w.id}" data-r="${a.id}" data-f="upah" value="${u.upah||''}" placeholder="Upah/hari" aria-label="Upah ${esc(a.nama)}" style="width:110px"><input type="number" id="w${w.id}ua${a.id}l" min="0" step="500" inputmode="numeric" data-k="ua" data-id="${w.id}" data-r="${a.id}" data-f="lembur" value="${u.lembur||''}" placeholder="Lembur/jam" aria-label="Lembur ${esc(a.nama)}" style="width:100px"></span></div>`}).join('')+tambah;
 }
 function vPekerja(){
   const adaAtr=(S.atr||[]).length>0;
@@ -1029,7 +1031,7 @@ function vAturan(){
     ${ed('r|'+tp)}
   </section>`};
   const pemilik=[...Object.keys(TIPE).filter(k=>S.rules[k].mode!=='argo'),...(S.grup||[]).filter(g=>S.rules[g.aturan]&&S.rules[g.aturan].mode!=='argo').map(g=>'grp:'+g.id)];
-  const cardC=a=>{const d=`data-k="rc" data-id="${a.id}"`,id='rc'+a.id,dipakai=S.segs.filter(s=>s.at===a.id),awal=dipakai.reduce((m,s)=>!m||s.tgl<m?s.tgl:m,''),orang=S.workers.filter(w=>!w.hapus&&(w.grup&&GR(w.grup)?'grp:'+w.grup:w.tipe)===a.milik),kosongU=orang.filter(w=>!((w.upahA||{})[a.id]&&w.upahA[a.id].upah>0));return `<section class="panel">
+  const cardC=a=>{const d=`data-k="rc" data-id="${a.id}"`,id='rc'+a.id,dipakai=S.segs.filter(s=>s.at===a.id),awal=dipakai.reduce((m,s)=>!m||s.tgl<m?s.tgl:m,''),orang=S.workers.filter(w=>!w.hapus&&w.upahA&&w.upahA[a.id]),kosongU=orang.filter(w=>!(w.upahA[a.id].upah>0));return `<section class="panel">
     <h3 class="row"><span class="pill ${PC[a.milik.startsWith('grp:')?((GR(+a.milik.slice(4))||{}).aturan||'workshop'):a.milik]}">${esc(milikNama(a.milik))}</span><input type="text" id="${id}n" ${d} data-f="nama" value="${esc(a.nama)}" aria-label="Nama aturan" class="grow"></h3>
     <div class="field"><span>Berlaku mulai</span><input type="date" id="${id}bl" ${d} data-f="berlaku" value="${a.berlaku}" aria-label="Berlaku mulai"></div>
     <div class="field"><span>Jam kerja normal</span><span class="row"><select id="${id}m" ${d} data-f="mulai" aria-label="Mulai">${opsiJam(a.mulai,TMAX)}</select>–<select id="${id}s" ${d} data-f="selesai" aria-label="Selesai">${opsiJam(a.selesai,TMAX)}</select></span></div>
@@ -1037,7 +1039,7 @@ function vAturan(){
     ${a.ist.map((x,i)=>`<div class="field"><span>Istirahat ${i+1}</span><span class="row"><select id="${id}i${i}a" ${d} data-f="ist" data-i="${i}" data-j="0" aria-label="Mulai istirahat">${opsiJam(x[0],TMAX)}</select>–<select id="${id}i${i}b" ${d} data-f="ist" data-i="${i}" data-j="1" aria-label="Selesai istirahat">${opsiJam(x[1],TMAX)}</select></span></div>`).join('')}
     <div class="field"><label class="row" for="${id}d"><input type="checkbox" id="${id}d" ${d} data-f="dobel"${a.dobel?' checked':''}> Upah jadi 2× bila masuk di jam normal dan keluar jam</label><select id="${id}j" ${d} data-f="dobelJam" aria-label="Jam batas 2×">${opsiJam(a.dobelJam,TMAX)}</select></div>
     ${a.dobel?`<div class="field"><span>Saat kena 2×, jam lembur malam itu</span><select id="${id}g" ${d} data-f="ganti" aria-label="Cara hitung 2×"><option value="1"${a.ganti?' selected':''}>diganti 1 hari upah (total 2 hari)</option><option value="0"${a.ganti?'':' selected'}>tetap dibayar + 1 hari upah</option></select></div>`:''}
-    <p class="small muted" style="margin:0">Upah per orang diisi di tab Pekerja.${kosongU.length?` <b>${kosongU.length} dari ${orang.length} orang</b> di grup ini belum diisi upahnya untuk aturan ini.`:''}</p>
+    <p class="small muted" style="margin:0">${orang.length?`Dipakai untuk ${orang.length} orang: ${orang.map(w=>esc(w.nama)).join(', ')}.${kosongU.length?` <b>${kosongU.length} orang</b> belum diisi upahnya.`:''}`:'Belum dipasang ke pekerja mana pun.'} Pasang ke orangnya di tab Pekerja lewat pilihan <b>+ Pakai aturan khusus</b>, lalu isi upahnya.</p>
     <p class="small muted" style="margin:0">${dipakai.length?`Dipakai di ${dipakai.length} blok sejak ${tglPendek(awal)}. Mengubah aturan ini ikut mengubah hitungan blok-blok itu. Kalau aturannya berubah mulai tanggal tertentu, pakai <b>Salin jadi aturan baru</b>.`:'Belum dipakai di absensi.'}</p>
     <div class="row"><button class="btn" data-act="atr-salin" data-id="${a.id}">Salin jadi aturan baru</button>${dipakai.length?'':`<button class="btn" data-act="atr-del" data-id="${a.id}">Hapus aturan</button>`}${ed('atr|'+a.id)}</div>
   </section>`};
@@ -1329,6 +1331,8 @@ document.addEventListener('click',e=>{
     case 'fprj':{const v=t.dataset.v;UI.fPrj=UI.fPrj||{};const s=UI.fPrj[id]=UI.fPrj[id]||new Set();if(!v)s.clear();else s.has(v)?s.delete(v):s.add(v);render();return}
     case 'fpabs':{const v=t.dataset.v;UI.fpAbs=UI.fpAbs||new Set();if(!v)UI.fpAbs.clear();else{const n=+v;UI.fpAbs.has(n)?UI.fpAbs.delete(n):UI.fpAbs.add(n)}render();return}
     case 'fpek':{const v=t.dataset.v;UI.fPek=UI.fPek||new Set();if(!v)UI.fPek.clear();else UI.fPek.has(v)?UI.fPek.delete(v):UI.fPek.add(v);render();return}
+    case 'ua-del':{const w=W(id),r=+t.dataset.r;if(!w||!w.upahA||!w.upahA[r])return;if(S.segs.some(s=>s.wid===id&&s.at===r)){toast('Aturan ini sudah dipakai di absensi orang ini');return}
+      stamp('w|'+id,'Lepas aturan khusus '+w.nama);delete w.upahA[r];break}
     case 'atr-add':{
       const m=document.getElementById('atr-m').value,n=document.getElementById('atr-n').value.trim();
       if(!n){toast('Isi nama aturan dulu, misal Shift Malam');return}
@@ -1360,13 +1364,13 @@ document.addEventListener('click',e=>{
       if(UI.bulk.b<=UI.bulk.a){toast('Jam selesai harus setelah jam mulai');return}
       let ok=0,skip=0,beda=0;const at=UI.bulk.at&&ATR(UI.bulk.at)?UI.bulk.at:0;
       for(const wid of target){
-        if(at&&(ATR(at).milik!==kunciPada(W(wid),UI.tgl)||ctxDasar(W(wid),UI.tgl).r.mode==='argo')){beda++;continue}
+        if(at&&(ATR(at).milik!==kunciPada(W(wid),UI.tgl)||ctxDasar(W(wid),UI.tgl).r.mode==='argo'||!(((W(wid).upahA||{})[at]||{}).upah>0))){beda++;continue}
         if(ctxDasar(W(wid),UI.tgl).r.mode==='argo'){
           if(S.segs.some(s=>s.tgl===UI.tgl&&s.wid===wid)){skip++;continue}
           S.segs.push({id:nid(),tgl:UI.tgl,wid,pid:UI.bulk.pid,a:UI.bulk.a,b:1440,hari:1,tarif:null});abs(wid,UI.tgl);ok++;continue}
         if(S.segs.some(s=>s.tgl===UI.tgl&&s.wid===wid&&ov(s.a,s.b,UI.bulk.a,UI.bulk.b)>0)){skip++;continue}
         const sb={id:nid(),tgl:UI.tgl,wid,pid:UI.bulk.pid,a:UI.bulk.a,b:UI.bulk.b,tarif:null};if(at)sb.at=at;S.segs.push(sb);abs(wid,UI.tgl);ok++}
-      toast(`${ok} blok ditambahkan${skip?`, ${skip} dilewati karena jamnya bentrok`:''}${beda?`, ${beda} dilewati karena aturan itu bukan untuk grupnya`:''}`);break}
+      toast(`${ok} blok ditambahkan${skip?`, ${skip} dilewati karena jamnya bentrok`:''}${beda?`, ${beda} dilewati karena aturan itu bukan untuk grupnya atau upahnya belum diisi di tab Pekerja`:''}`);break}
     case 'salin-kemarin':{
       const prev=S.segs.filter(s=>s.tgl<UI.tgl).reduce((m,s)=>s.tgl>m?s.tgl:m,'');
       if(!prev){toast('Belum ada absensi di hari sebelumnya');return}
@@ -1478,6 +1482,7 @@ document.addEventListener('change',e=>{
     if(f==='ist')r.ist[+t.dataset.i][+t.dataset.j]=+v;else if(f==='dobel')r.dobel=v;else if(f==='ganti')r.ganti=v==='1';else r[f]=+v;
     if(r.selesai<=r.mulai)toast('Jam selesai normal harus setelah jam mulai')}
   else if(k==='g'){const g=GR(id);if(!g)return;stamp('g|'+id,'Grup '+g.nama);if(f==='nama')g.nama=v.trim()||g.nama;else{g.aturan=v;for(const w of S.workers){if(w.grup===id)w.tipe=v;for(const e of w.riwayat||[])if(e.grup===id)e.tipe=v}}}
+  else if(k==='ua-add'){const w=W(id);if(!w||!+v)return;stamp('w|'+id,'Pakai aturan khusus '+w.nama);w.upahA=w.upahA||{};w.upahA[+v]=w.upahA[+v]||{upah:0,lembur:0}}
   else if(k==='ua'){const w=W(id);if(!w)return;stamp('w|'+id,'Upah aturan khusus '+w.nama);w.upahA=w.upahA||{};const r=+t.dataset.r,o=w.upahA[r]=w.upahA[r]||{upah:0,lembur:0};o[f]=Math.max(0,+v||0)}
   else if(k==='wr'){const w=W(id);if(!w||!w.riwayat||w.riwayat.length<2||!v)return;const R=w.riwayat,prev=R[R.length-2];if(v<=prev.dari){toast('Tanggal harus setelah tanggal pindah sebelumnya');render();return}stamp('w|'+id,'Tanggal pindah grup '+w.nama);R[R.length-1].dari=v}
   else if(k==='rc'){const a=ATR(id);if(!a)return;stamp('atr|'+id,'Aturan khusus '+a.nama);
